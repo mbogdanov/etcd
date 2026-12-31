@@ -277,6 +277,9 @@ func newBackend(bcfg BackendConfig) *backend {
 	b.batchTx = newBatchTxBuffered(b)
 	// We set it after newBatchTxBuffered to skip the 'empty' commit.
 	b.hooks = bcfg.Hooks
+	if h, ok := b.hooks.(interface{ BindBackend(Backend) }); ok {
+		h.BindBackend(b)
+	}
 
 	go b.run()
 	return b

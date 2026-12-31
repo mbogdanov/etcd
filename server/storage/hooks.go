@@ -36,16 +36,34 @@ type BackendHooks struct {
 	// not initialized `confState` is meaningless.
 	confStateDirty bool
 	confStateLock  sync.Mutex
+	// activeBackend is the backend currently owning this hooks instance.
+	// When hooks are shared across snapshot backends, commits from a closing
+	// old backend must not consume or overwrite the pending ConfState of the
+	// new active backend.
+	activeBackend backend.Backend
 }
 
 func NewBackendHooks(lg *zap.Logger, indexer cindex.ConsistentIndexer) *BackendHooks {
 	return &BackendHooks{lg: lg, indexer: indexer}
 }
 
+func (bh *BackendHooks) BindBackend(be backend.Backend) {
+	bh.confStateLock.Lock()
+	defer bh.confStateLock.Unlock()
+	bh.activeBackend = be
+	bh.confState = nil
+	bh.confStateDirty = false
+}
+
 func (bh *BackendHooks) OnPreCommitUnsafe(tx backend.UnsafeReadWriter) {
 	bh.indexer.UnsafeSave(tx)
 	bh.confStateLock.Lock()
 	defer bh.confStateLock.Unlock()
+	if bh.activeBackend != nil {
+		if owner, ok := tx.(interface{ Backend() backend.Backend }); ok && owner.Backend() != bh.activeBackend {
+			return
+		}
+	}
 	if bh.confStateDirty {
 		schema.MustUnsafeSaveConfStateToBackend(bh.lg, tx, bh.confState)
 		// save bh.confState
