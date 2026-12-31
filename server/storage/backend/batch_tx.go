@@ -98,6 +98,11 @@ type batchTx struct {
 	pending int
 }
 
+// Backend returns the backend that owns this transaction.
+func (t *batchTx) Backend() Backend {
+	return t.backend
+}
+
 // Lock is supposed to be called only by the unit test.
 func (t *batchTx) Lock() {
 	ValidateCalledInsideUnittest(t.backend.lg)
